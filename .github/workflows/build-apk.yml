@@ -1,0 +1,76 @@
+name: Build Offline APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack project and prepare www
+        run: |
+          mkdir -p extracted
+          unzip -o MyFinance-new.zip -d extracted
+          SRC=$(find extracted -name "index.html" -exec dirname {} \; | head -n 1)
+          mkdir -p www/libs
+          cp -rf "$SRC"/* www/
+          cp -rf chart.umd.min.js html2pdf.bundle.min.js www/libs/ 2>/dev/null || true
+          find extracted -name "*.js" \( -name "chart.umd.min.js" -o -name "html2pdf.bundle.min.js" \) -exec cp -f {} www/libs/ \;
+          if [ ! -f package.json ]; then
+            cat > package.json << 'EOF'
+          {
+            "name": "my-finance-app",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/android": "^6.0.0",
+              "@capacitor/core": "^6.0.0"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^6.0.0"
+            }
+          }
+          EOF
+          fi
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.ahmadwali.myfinance",
+            "appName": "My Finance",
+            "webDir": "www",
+            "bundledWebRuntime": false
+          }
+          EOF
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies and sync Android
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyFinance-Offline-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk 
