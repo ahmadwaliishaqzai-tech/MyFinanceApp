@@ -9,20 +9,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache/CodeQL || true
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack project and prepare www
+      - name: Unpack only web files into www
         run: |
-          mkdir -p extracted
-          unzip -o MyFinance-new.zip -d extracted
+          mkdir -p extracted www/libs
+          unzip -oq MyFinance-new.zip -d extracted \
+            -x "*/node_modules/*" "node_modules/*" \
+               "*/android/*" "android/*" \
+               "*/.git/*" ".git/*" \
+               "*.apk" "*.zip"
           SRC=$(find extracted -name "index.html" -exec dirname {} \; | head -n 1)
-          mkdir -p www/libs
           cp -rf "$SRC"/* www/
+          rm -rf www/node_modules www/android www/.git www/.github www/package.json www/package-lock.json www/capacitor.config.json
           cp -rf chart.umd.min.js html2pdf.bundle.min.js www/libs/ 2>/dev/null || true
-          find extracted -name "*.js" \( -name "chart.umd.min.js" -o -name "html2pdf.bundle.min.js" \) -exec cp -f {} www/libs/ \;
-          if [ ! -f package.json ]; then
-            cat > package.json << 'EOF'
+          find extracted -type f \( -name "chart.umd.min.js" -o -name "html2pdf.bundle.min.js" \) -exec cp -f {} www/libs/ \;
+          rm -rf extracted MyFinance-new.zip MyFinanceApp--main.zip
+          cat > package.json << 'EOF'
           {
             "name": "my-finance-app",
             "version": "1.0.0",
@@ -36,7 +44,6 @@ jobs:
             }
           }
           EOF
-          fi
           cat > capacitor.config.json << 'EOF'
           {
             "appId": "com.ahmadwali.myfinance",
@@ -59,7 +66,7 @@ jobs:
 
       - name: Install dependencies and sync Android
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
 
@@ -67,7 +74,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
