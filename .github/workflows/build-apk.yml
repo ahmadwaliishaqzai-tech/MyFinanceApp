@@ -1,4 +1,4 @@
-name: Build Offline APK
+name: Build New Offline APK
 
 on:
   workflow_dispatch:
@@ -10,28 +10,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare New App Files
+      - name: Prepare App
         run: |
           test -f MyFinance-new.zip
-
           mkdir -p extracted www/libs
 
           unzip -oq MyFinance-new.zip -d extracted \
             -x "*/node_modules/*" "node_modules/*" \
                "*/android/*" "android/*" \
-               "*/.git/*" ".git/*" \
-               "*.apk"
+               "*/.git/*" ".git/*" "*.apk"
 
           SRC=$(find extracted -type f -name index.html -printf '%h\n' | head -n 1)
 
-          if [ -z "$SRC" ]; then
-            echo "ERROR: index.html not found in ZIP"
-            exit 1
-          fi
-
+          test -n "$SRC"
           cp -a "$SRC"/. www/
 
           cp chart.umd.min.js www/libs/
@@ -65,24 +59,24 @@ jobs:
           }
           EOF
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Install dependencies and sync Android
+      - name: Install and Sync
         run: |
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build APK
         working-directory: android
         run: |
           chmod +x gradlew
