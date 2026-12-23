@@ -13,23 +13,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare Offline Web Files
+      - name: Prepare New App Files
         run: |
-          mkdir -p www/libs
+          test -f MyFinance-new.zip
 
-          rsync -a ./ www/ \
-            --exclude='www/' \
-            --exclude='.git/' \
-            --exclude='.github/' \
-            --exclude='node_modules/' \
-            --exclude='android/' \
-            --exclude='*.zip' \
-            --exclude='*.apk' \
-            --exclude='chart.umd.min.js' \
-            --exclude='html2pdf.bundle.min.js' \
-            --exclude='package.json' \
-            --exclude='package-lock.json' \
-            --exclude='capacitor.config.json'
+          mkdir -p extracted www/libs
+
+          unzip -oq MyFinance-new.zip -d extracted \
+            -x "*/node_modules/*" "node_modules/*" \
+               "*/android/*" "android/*" \
+               "*/.git/*" ".git/*" \
+               "*.apk"
+
+          SRC=$(find extracted -type f -name index.html -printf '%h\n' | head -n 1)
+
+          if [ -z "$SRC" ]; then
+            echo "ERROR: index.html not found in ZIP"
+            exit 1
+          fi
+
+          cp -a "$SRC"/. www/
 
           cp chart.umd.min.js www/libs/
           cp html2pdf.bundle.min.js www/libs/
@@ -88,5 +91,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MyFinance-Offline-APK
+          name: MyFinance-New-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk 
