@@ -8,28 +8,37 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - name: Free up disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk /opt/ghc /opt/hostedtoolcache/CodeQL || true
 
+    steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unpack only web files into www
+      - name: Prepare Offline Web Files
         run: |
-          mkdir -p extracted www/libs
-          unzip -oq MyFinance-new.zip -d extracted \
-            -x "*/node_modules/*" "node_modules/*" \
-               "*/android/*" "android/*" \
-               "*/.git/*" ".git/*" \
-               "*.apk" "*.zip"
-          SRC=$(find extracted -name "index.html" -exec dirname {} \; | head -n 1)
-          cp -rf "$SRC"/* www/
-          rm -rf www/node_modules www/android www/.git www/.github www/package.json www/package-lock.json www/capacitor.config.json
-          cp -rf chart.umd.min.js html2pdf.bundle.min.js www/libs/ 2>/dev/null || true
-          find extracted -type f \( -name "chart.umd.min.js" -o -name "html2pdf.bundle.min.js" \) -exec cp -f {} www/libs/ \;
-          rm -rf extracted MyFinance-new.zip MyFinanceApp--main.zip
+          mkdir -p www/libs
+
+          rsync -a ./ www/ \
+            --exclude='www/' \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='node_modules/' \
+            --exclude='android/' \
+            --exclude='*.zip' \
+            --exclude='*.apk' \
+            --exclude='chart.umd.min.js' \
+            --exclude='html2pdf.bundle.min.js' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='capacitor.config.json'
+
+          cp chart.umd.min.js www/libs/
+          cp html2pdf.bundle.min.js www/libs/
+
+          test -f www/index.html
+          test -f www/script.js
+          test -f www/style.css
+          test -f www/libs/chart.umd.min.js
+
           cat > package.json << 'EOF'
           {
             "name": "my-finance-app",
@@ -44,12 +53,12 @@ jobs:
             }
           }
           EOF
+
           cat > capacitor.config.json << 'EOF'
           {
             "appId": "com.ahmadwali.myfinance",
             "appName": "My Finance",
-            "webDir": "www",
-            "bundledWebRuntime": false
+            "webDir": "www"
           }
           EOF
 
