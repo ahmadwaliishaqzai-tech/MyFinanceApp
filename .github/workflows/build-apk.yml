@@ -1,4 +1,4 @@
-name: Build New Offline APK
+name: Build My Finance Offline APK
 
 on:
   workflow_dispatch:
@@ -10,31 +10,46 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare App
+      - name: Prepare New App
         run: |
-          test -f MyFinance-new.zip
+          set -e
+
+          test -f finice.zip
+
           mkdir -p extracted www/libs
 
-          unzip -oq MyFinance-new.zip -d extracted \
+          unzip -oq finice.zip -d extracted \
             -x "*/node_modules/*" "node_modules/*" \
                "*/android/*" "android/*" \
-               "*/.git/*" ".git/*" "*.apk"
+               "*/.git/*" ".git/*" \
+               "*.apk"
 
-          SRC=$(find extracted -type f -name index.html -printf '%h\n' | head -n 1)
+          INDEX=$(find extracted -type f -name index.html -print -quit)
 
-          test -n "$SRC"
+          if [ -z "$INDEX" ]; then
+            echo "ERROR: index.html not found in finice.zip"
+            exit 1
+          fi
+
+          SRC=$(dirname "$INDEX")
           cp -a "$SRC"/. www/
 
+          test -f chart.umd.min.js
           cp chart.umd.min.js www/libs/
-          cp html2pdf.bundle.min.js www/libs/
+
+          if [ -f html2pdf.bundle.min.js ]; then
+            cp html2pdf.bundle.min.js www/libs/
+          fi
 
           test -f www/index.html
           test -f www/script.js
           test -f www/style.css
           test -f www/libs/chart.umd.min.js
+
+          echo "App files prepared successfully"
 
           cat > package.json << 'EOF'
           {
@@ -59,18 +74,18 @@ jobs:
           }
           EOF
 
-      - name: Setup Node
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Install and Sync
+      - name: Install and Sync Android
         run: |
           npm install --no-audit --no-fund
           npx cap add android
